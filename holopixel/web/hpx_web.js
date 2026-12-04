@@ -134,7 +134,8 @@ export class HoloPixelPlayer {
 	async load(base, preferStill = false) {
 		const token = this._token = (this._token || 0) + 1;   // 連続で切り替えたとき、古い読み込みを捨てる
 		base = base.replace(/\/$/, '');
-		const m = await (await fetch(base + '/manifest.json')).json();
+		// manifest は毎回サーバーに更新を確かめる（GitHub Pages は 10 分キャッシュするため。変わっていなければ 304 で軽い）
+		const m = await (await fetch(base + '/manifest.json', { cache: 'no-cache' })).json();
 		if (!m.mobile) throw new Error('mobile プロファイルがありません（tools/hpx_pack.py --profiles mobile）');
 		const still = () => this._image(base + '/' + m.mobile.still);
 		let source = null, note = '';
