@@ -19,7 +19,7 @@
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased}
-  .wrap{max-width:720px;margin:0 auto;padding:12px 16px 40px}
+  .wrap{max-width:720px;margin:0 auto;padding:8px 16px 12px}
   /* メイン画像（板）は上部に固定し、操作は下でスクロールする */
   .plate{position:sticky;top:0;z-index:10;background:var(--bg);padding-top:8px}
   .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
@@ -27,13 +27,29 @@
   .head h1 span{color:var(--accent)}
   .readout{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
   .stage{display:flex;justify-content:center;background:#000;border-radius:var(--radius);overflow:hidden;touch-action:none}
-  canvas{display:block;max-width:100%;max-height:62vh;cursor:grab}
+  canvas{display:block;max-width:100%;cursor:grab}   /* 高さは resize() で画面に収まるように決める */
   canvas:active{cursor:grabbing}
   .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
   button,select{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);
     border-radius:999px;padding:8px 14px;min-height:40px}
   button.on{background:var(--accent2);border-color:var(--accent2);color:#fff}
   input[type=range]{flex:1;min-width:120px}
+  /* 板の下の操作ボタン：3 列で同じ大きさ */
+  .btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+  .btns button{width:100%;padding:8px 4px;white-space:nowrap}
+  /* タブ（シーン・顔モード・視点） */
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);margin-top:12px;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface)}
+  .tabs button{border:0;border-radius:0;min-height:36px;padding:6px 4px;background:transparent;color:var(--muted)}
+  .tabs button+button{border-left:1px solid var(--line)}
+  .tabs button.on{background:var(--ink);color:var(--bg)}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;margin-top:8px}
+  .panel[hidden]{display:none}
+  .panel .row:first-child{margin-top:0}
+  #scene{flex:1;min-width:0;min-height:36px;padding:6px 12px}
+  button.sm{min-height:36px;padding:6px 12px;white-space:nowrap}
+  .panel{min-height:142px}   /* タブを切り替えても板の大きさが変わらないように、3 つの欄を同じ高さにする */
+  .panel .status{margin-top:4px;font-size:12px;line-height:1.4;height:2.8em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .panel .note{font-size:12px;line-height:1.5}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-top:12px}
   .card h2{font-size:13px;margin:0 0 6px;color:var(--muted);font-weight:700;letter-spacing:.04em}
   .status{font-size:13px;color:var(--muted);margin:6px 0 0;min-height:1.6em}
@@ -52,19 +68,24 @@
     </div>
     <div class="stage" id="stage"><canvas id="view" width="540" height="960"></canvas></div>
     <!-- 優先する操作は板の直下に置く -->
-    <div class="row">
+    <div class="btns">
       <button id="btnDrag" class="on">ドラッグ</button>
       <button id="btnTilt">傾き</button>
-      <button id="btnFace">顔</button>
-      <button id="btnCenter">正面にする</button>
+      <button id="btnFace">顔認識</button>
       <button id="btnFlipX">左右反転</button>
       <button id="btnFlipY">上下反転</button>
+      <button id="btnCenter">視点リセット</button>
     </div>
   </div>
 
-  <div class="card">
-    <h2>シーン</h2>
-    <div class="row" style="margin-top:0">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="tabScene" class="on">シーン</button>
+    <button role="tab" data-tab="tabFace">顔モード</button>
+    <button role="tab" data-tab="tabView">視点</button>
+  </div>
+
+  <div class="panel" id="tabScene" role="tabpanel">
+    <div class="row">
       <select id="scene">
         <option value="../samples/station.hpx">駅（IMG_1918）</option>
         <option value="../samples/station_m2.hpx">駅 M2（多視点で裏側を補完）</option>
@@ -76,25 +97,25 @@
         <option value="../samples/office_rigid.hpx">オフィス（多段の横移動＋静止）</option>
         <option value="../samples/odawara_rigid.hpx">ミナカ小田原（広場・横移動＋静止）</option>
       </select>
-      <button id="btnPlay">一時停止</button>
-      <button id="btnStill">静止画で見る</button>
     </div>
-    <div class="row"><input type="range" id="seek" min="0" max="1000" value="0"></div>
+    <div class="row" style="align-items:center;flex-wrap:nowrap">
+      <button id="btnPlay" class="sm">一時停止</button>
+      <button id="btnStill" class="sm">静止画</button>
+      <input type="range" id="seek" min="0" max="1000" value="0" style="min-width:60px">
+    </div>
     <p class="status" id="status">読み込み中…</p>
   </div>
 
-  <div class="card">
-    <h2>顔モード</h2>
-    <div class="row" style="margin-top:0;align-items:center">
+  <div class="panel" id="tabFace" role="tabpanel" hidden>
+    <div class="row" style="align-items:center">
       <label><input type="checkbox" id="chkPreview"> カメラ映像を表示</label>
       <video id="facePreview" playsinline muted></video>
     </div>
-    <p class="note">前面カメラで目の位置を測り、視点にします（両目の間隔 6.4 cm から距離を推定）。カメラ映像は端末の外に送りません。開始時の位置が「正面」になります。</p>
+    <p class="note">前面カメラで目の位置を測り、視点にします（両目の間隔 6.4 cm から距離を推定）。カメラ映像は端末の外に送りません。開始時の位置が正面になり、「視点リセット」で今の位置を正面にし直せます。</p>
   </div>
 
-  <div class="card">
-    <h2>視点</h2>
-    <div class="row" style="margin-top:0">
+  <div class="panel" id="tabView" role="tabpanel" hidden>
+    <div class="row">
       <label style="flex:1">前後 <input type="range" id="dist" min="10" max="300" value="100"></label>
     </div>
     <p class="note">ドラッグで上下左右、ホイール・ピンチ・スライダーで前後。数値は窓座標（m）。</p>
@@ -127,7 +148,9 @@ function targetEye() {
 function resize() {
   if (!player.ready) return;
   const stage = $('stage');
-  const maxW = stage.clientWidth, maxH = window.innerHeight * 0.62;
+  // 板の高さ：画面の高さから、板以外（見出し・ボタン・タブ）の分を引く。iPhone 13 Pro でスクロールせずに収まるように
+  const other = document.documentElement.scrollHeight - canvas.offsetHeight;   // 板以外の高さ
+  const maxW = stage.clientWidth, maxH = Math.max(window.innerHeight * 0.4, window.innerHeight - other - 4);
   let w = maxW, h = w / player.aspect;
   if (h > maxH) { h = maxH; w = h * player.aspect; }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -150,7 +173,7 @@ async function load(src, still = false) {
     const gaze = !!player.views;   // 目線モードは時間ではなく見る角度でフレームが決まる
     $('btnPlay').disabled = !player.isVideo || gaze; $('seek').disabled = !player.isVideo || gaze;
     $('btnPlay').textContent = player.isVideo && player.video.paused ? '再生' : '一時停止';
-    $('btnStill').textContent = player.isVideo ? '静止画で見る' : '動画で見る';
+    $('btnStill').textContent = player.isVideo ? '静止画' : '動画';
     const mb = m.mobile.atlas;
     $('status').textContent = `${m.source.path} · ${m.frames.count} フレーム · 窓 ${m.window.size[0]} × ${m.window.size[1]} m · ` +
       `${player.isVideo ? '動画' : '静止画'} ${mb.width}×${mb.height} ×3` + (gaze ? ` · 目線モード（${m.views.cameras.length} 視点、窓は顔の ${m.views.front * 100} cm 手前）` : '') +
@@ -301,6 +324,14 @@ const face = {
     }
     requestAnimationFrame(() => this.loop());
   },
+};
+// ---- タブ ----
+for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => {
+  for (const o of document.querySelectorAll('.tabs button')) {
+    o.classList.toggle('on', o === b);
+    o.setAttribute('aria-selected', o === b);
+    $(o.dataset.tab).hidden = o !== b;
+  }
 };
 $('chkPreview').onchange = () => $('facePreview').classList.toggle('show', $('chkPreview').checked);
 
