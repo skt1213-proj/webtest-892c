@@ -14,6 +14,7 @@ uniform sampler2D uTex;
 uniform vec3 uCam;     // 視点の位置（窓座標系）[m]
 uniform vec4 uWin;     // 窓の中心 xy, 幅・高さ [m]
 uniform vec4 uRef;     // 基準カメラ位置 xyz, tan(fovY/2)
+uniform mat3 uRefR;    // 窓座標の向き → 基準カメラの座標（目線モードでフレームごとに変わる。通常は単位行列）
 uniform vec4 uAtlas;   // cols, rows, レイヤー数, タイルのアスペクト比
 uniform vec4 uMarch;   // ステップ数, near, far, 厚み判定
 uniform vec2 uBins[8]; // 各レイヤーの (zNear, zFar)
@@ -29,7 +30,7 @@ vec2 tileUV(int i, vec2 uv, float region){
 	return vec2((region + a.x) / 3.0, a.y);
 }
 vec3 toRef(vec3 p){
-	vec3 q = p - uRef.xyz;
+	vec3 q = uRefR * (p - uRef.xyz);
 	return vec3(q.xy / q.z / (uRef.w * vec2(uAtlas.w, 1.0)) * 0.5 + 0.5, q.z);
 }
 bool inside(vec2 uv){ return all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))); }
@@ -43,7 +44,10 @@ void main(){
 	vec3 dir = W - uCam;
 	vec4 acc = vec4(0.0);
 	int K = int(uAtlas.z), N = int(uMarch.x);
-	if (dir.z > 1e-4) {
+	// 基準カメラの奥行き方向。視線上の点の奥行き = c0 + s * dz
+	vec3 r3 = vec3(uRefR[0][2], uRefR[1][2], uRefR[2][2]);
+	float c0 = dot(r3, uCam - uRef.xyz), dz = dot(r3, dir);
+	if (dz > 1e-4) {
 		for (int i = 0; i < 8; i++) {
 			if (i >= K || acc.a >= 0.995) break;
 			bool last = (i == K - 1);
@@ -54,7 +58,7 @@ void main(){
 			float prevS = -1.0, hitS = -1.0;
 			for (int n = 0; n <= N; n++) {
 				float z = 1.0 / mix(1.0 / z0, 1.0 / z1, float(n) / float(N));
-				float s = (z + uRef.z - uCam.z) / dir.z;
+				float s = (z - c0) / dz;
 				if (s <= 0.0) continue;
 				vec3 r = toRef(uCam + s * dir);
 				if (!inside(r.xy)) { prevS = -1.0; continue; }
@@ -102,7 +106,7 @@ export class HoloPixelPlayer {
 		for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
 			[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
 		this.u = {};
-		for (const n of ['uTex', 'uCam', 'uWin', 'uRef', 'uAtlas', 'uMarch', 'uBins', 'uTexel', 'uBg'])
+		for (const n of ['uTex', 'uCam', 'uWin', 'uRef', 'uRefR', 'uAtlas', 'uMarch', 'uBins', 'uTexel', 'uBg'])
 			this.u[n] = gl.getUniformLocation(this.prog, n);
 		this.cam = [0, 0, -3];
 		this.steps = 64;
@@ -135,7 +139,12 @@ export class HoloPixelPlayer {
 		const still = () => this._image(base + '/' + m.mobile.still);
 		let source = null, note = '';
 		if (!preferStill) {
-			try { source = await this._video(base + '/' + m.mobile.video); }
+			try {
+				let url = base + '/' + m.mobile.video;
+				// 目線モードは好きなフレームへ飛ぶので、動画を丸ごと読み込んでから使う（途中読み出しに対応しないサーバーでも飛べる）
+				if (m.views) url = URL.createObjectURL(await (await fetch(url)).blob());
+				source = await this._video(url);
+			}
 			catch (e) { note = e.message; }
 		}
 		if (!source) source = await still();
@@ -148,8 +157,20 @@ export class HoloPixelPlayer {
 		this.video = this.isVideo ? source : null;
 		this.note = note;   // 動画をあきらめて静止画にした理由
 		this.cam = m.refCamera.position.slice();
+		// 目線モード：見る角度に最も近いカメラで撮ったフレームを選んで表示する（tools/hpx_gaze.py）
+		this.views = m.views && m.views.mode === 'gaze' ? m.views : null;
+		this.shown = -1; this.pending = -1; this.seeking = false; this.dirty = true;
+		if (this.views) {
+			const t = this.views.target;
+			this.viewAngles = this.views.cameras.map(c => Math.atan2(c.position[0] - t[0], t[2] - c.position[2]));
+			if (this.isVideo) {
+				const v = this.video;
+				v.loop = false; v.pause();
+				v.addEventListener('seeked', () => { this.seeking = false; this.shown = this.pending; this.dirty = true; });
+			} else this.shown = m.mobile.stillFrame ?? this.views.centerView ?? 0;
+		}
 		this.ready = true;
-		this._upload();
+		if (!this.views) this._upload();
 		return m;
 	}
 
@@ -157,6 +178,7 @@ export class HoloPixelPlayer {
 	_release(src) {
 		if (!(src instanceof HTMLVideoElement)) return;
 		src.pause();
+		if (src.src.startsWith('blob:')) URL.revokeObjectURL(src.src);
 		src.removeAttribute('src');
 		src.load();
 		src.remove();
@@ -207,13 +229,36 @@ export class HoloPixelPlayer {
 		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.source);
 	}
 
+	// 目線モード：視点から顔（target）への向きに最も近いカメラの番号
+	gazeView() {
+		const t = this.views.target, c = this.cam;
+		const a = Math.atan2(c[0] - t[0], t[2] - c[2]);
+		let best = 0, bd = Infinity;
+		this.viewAngles.forEach((b, i) => { const d = Math.abs(b - a); if (d < bd) { bd = d; best = i; } });
+		return best;
+	}
+
 	// 出力の縦横比（窓の縦横比）
 	get aspect() { const s = this.m.window.size; return s[0] / s[1]; }
 
 	render() {
 		if (!this.ready) return;
 		const gl = this.gl, m = this.m, at = m.layers.atlas, mob = m.mobile.atlas;
-		if (this.isVideo && this.video.readyState >= 2) this._upload();
+		let refPos = m.refCamera.position, refR = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+		if (this.views) {
+			if (this.isVideo) {
+				// 動画の該当フレームへ飛ぶ（全フレームがキーフレームなので速い）。飛び終わるまでは前のフレームを描く
+				const i = this.gazeView();
+				if (!this.seeking && i !== this.shown) {
+					this.seeking = true; this.pending = i;
+					this.video.currentTime = (i + 0.5) / m.frames.fps;
+				}
+				if (this.dirty && this.shown >= 0 && this.video.readyState >= 2) { this._upload(); this.dirty = false; }
+			} else if (this.dirty) { this._upload(); this.dirty = false; }
+			if (this.shown < 0) return;   // 最初のフレームがまだ届いていない
+			const cam = this.views.cameras[this.shown];
+			refPos = cam.position; refR = cam.rotation.flat();
+		} else if (this.isVideo && this.video.readyState >= 2) this._upload();
 		gl.viewport(0, 0, this.canvas.width, this.canvas.height);
 		gl.useProgram(this.prog);
 		gl.activeTexture(gl.TEXTURE0);
@@ -222,7 +267,8 @@ export class HoloPixelPlayer {
 		const rc = m.refCamera, w = m.window;
 		gl.uniform3fv(this.u.uCam, this.cam);
 		gl.uniform4f(this.u.uWin, w.center[0], w.center[1], w.size[0], w.size[1]);
-		gl.uniform4f(this.u.uRef, ...rc.position, Math.tan(rc.fovY * Math.PI / 360));
+		gl.uniform4f(this.u.uRef, ...refPos, Math.tan(rc.fovY * Math.PI / 360));
+		gl.uniformMatrix3fv(this.u.uRefR, true, refR);
 		gl.uniform4f(this.u.uAtlas, at.cols, at.rows, m.layers.count, at.tileWidth / at.tileHeight);
 		gl.uniform4f(this.u.uMarch, this.steps, m.depth.near, m.depth.far, this.thickness);
 		const bins = new Float32Array(16);

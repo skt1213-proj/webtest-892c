@@ -70,6 +70,7 @@
         <option value="../samples/station_m2.hpx">駅 M2（多視点で裏側を補完）</option>
         <option value="../samples/portrait.hpx">肖像（IMG_1922）</option>
         <option value="../samples/portrait_m2.hpx">肖像 M2（多視点で裏側を補完）</option>
+        <option value="../samples/portrait_gaze.hpx">肖像 目線（見る角度で撮影フレームを選ぶ）</option>
         <option value="../samples/akasaka_m2.hpx">赤坂 M2（多視点で裏側を補完）</option>
         <option value="../samples/akasaka_rigid.hpx">赤坂 固定（近い物の奥行きを修正）</option>
         <option value="../samples/office_rigid.hpx">オフィス（多段の横移動＋静止）</option>
@@ -142,16 +143,18 @@ async function load(src, still = false) {
   try {
     const m = await player.load(src, still);
     if (!m) return;   // 読み込み中に別のシーンへ切り替えられた
-    view.ref = m.refCamera.position.slice();
+    view.ref = (m.views?.eye ?? m.refCamera.position).slice();   // 目線モードは見る人の標準の位置
     view.off = [0, 0]; view.distScale = 1; $('dist').value = 100;
     view.smooth = targetEye();
     resize();
-    $('btnPlay').disabled = !player.isVideo; $('seek').disabled = !player.isVideo;
+    const gaze = !!player.views;   // 目線モードは時間ではなく見る角度でフレームが決まる
+    $('btnPlay').disabled = !player.isVideo || gaze; $('seek').disabled = !player.isVideo || gaze;
     $('btnPlay').textContent = player.isVideo && player.video.paused ? '再生' : '一時停止';
     $('btnStill').textContent = player.isVideo ? '静止画で見る' : '動画で見る';
     const mb = m.mobile.atlas;
     $('status').textContent = `${m.source.path} · ${m.frames.count} フレーム · 窓 ${m.window.size[0]} × ${m.window.size[1]} m · ` +
-      `${player.isVideo ? '動画' : '静止画'} ${mb.width}×${mb.height} ×3` + (player.note ? ` · ${player.note}` : '');
+      `${player.isVideo ? '動画' : '静止画'} ${mb.width}×${mb.height} ×3` + (gaze ? ` · 目線モード（${m.views.cameras.length} 視点、窓は顔の ${m.views.front * 100} cm 手前）` : '') +
+      (player.note ? ` · ${player.note}` : '');
   } catch (e) {
     $('status').textContent = '読み込めません: ' + e.message;
   }
@@ -312,7 +315,7 @@ function frame() {
     const th = Math.atan2(x - view.ref[0], -z) * 180 / Math.PI, ph = Math.atan2(y - view.ref[1], -z) * 180 / Math.PI;
     $('readout').textContent = `θ ${th.toFixed(1)}° φ ${ph.toFixed(1)}° · x ${x.toFixed(2)} y ${y.toFixed(2)} z ${z.toFixed(2)} m`;
     const v = player.video;
-    if (v && v.duration && !v.paused) $('seek').value = v.currentTime / v.duration * 1000;
+    if (v && v.duration && (!v.paused || player.views)) $('seek').value = v.currentTime / v.duration * 1000;
   }
   requestAnimationFrame(frame);
 }
