@@ -48,6 +48,7 @@ void main(){
 			if (i >= K || acc.a >= 0.995) break;
 			bool last = (i == K - 1);
 			vec2 bin = uBins[i];
+			if (!last && bin.y < bin.x * 1.01) continue;   // 空の層（すき間が足りず幅 0 で置いた層）は飛ばす
 			float z0 = max(bin.x * 0.9, uMarch.y);
 			float z1 = last ? uMarch.z * 1.01 : bin.y * 1.1;
 			float prevS = -1.0, hitS = -1.0;
