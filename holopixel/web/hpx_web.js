@@ -135,18 +135,28 @@ export class HoloPixelPlayer {
 		const token = this._token = (this._token || 0) + 1;   // 連続で切り替えたとき、古い読み込みを捨てる
 		base = base.replace(/\/$/, '');
 		// manifest は毎回サーバーに更新を確かめる（GitHub Pages は 10 分キャッシュするため。変わっていなければ 304 で軽い）
-		const m = await (await fetch(base + '/manifest.json', { cache: 'no-cache' })).json();
+		const m = await (await this._fetch(base + '/manifest.json', { cache: 'no-cache' })).json();
 		if (!m.mobile) throw new Error('mobile プロファイルがありません（tools/hpx_pack.py --profiles mobile）');
 		const still = () => this._image(base + '/' + m.mobile.still);
 		let source = null, note = '';
 		if (!preferStill) {
-			try {
-				let url = base + '/' + m.mobile.video;
-				// 目線モードは好きなフレームへ飛ぶので、動画を丸ごと読み込んでから使う（途中読み出しに対応しないサーバーでも飛べる）
-				if (m.views) url = URL.createObjectURL(await (await fetch(url)).blob());
-				source = await this._video(url);
+			// サーバーが一時的に失敗する（GitHub Pages の 503 など）ことがあるので、読み込みの失敗は 2 回までやり直す。
+			// 時間切れ（iPhone が再生を始めない）はやり直さず、すぐ静止画にする
+			const video = base + '/' + m.mobile.video;
+			for (let attempt = 0; attempt < 3 && !source; attempt++) {
+				if (attempt) await new Promise(r => setTimeout(r, 1000 * attempt));
+				if (token !== this._token) return null;
+				let url = attempt ? `${video}?retry=${attempt}` : video;   // 失敗した応答をキャッシュから使わないように
+				try {
+					// 目線モードは好きなフレームへ飛ぶので、動画を丸ごと読み込んでから使う（途中読み出しに対応しないサーバーでも飛べる）
+					if (m.views) url = URL.createObjectURL(await (await this._fetch(url, {}, 1)).blob());
+					source = await this._video(url);
+				} catch (e) {
+					note = e.message;
+					if (e.timeout) break;
+				}
 			}
-			catch (e) { note = e.message; }
+			if (source) note = '';   // やり直しで読めたら、途中の失敗は表示しない
 		}
 		if (!source) source = await still();
 		if (token !== this._token) { this._release(source); return null; }
@@ -173,6 +183,20 @@ export class HoloPixelPlayer {
 		this.ready = true;
 		if (!this.views) this._upload();
 		return m;
+	}
+
+	// fetch して、失敗（通信エラー・200 番台以外）なら少し待ってやり直す
+	async _fetch(url, opts = {}, tries = 3) {
+		for (let i = 0; ; i++) {
+			try {
+				const r = await fetch(url, opts);
+				if (r.ok) return r;
+				if (i + 1 >= tries) throw new Error(`読み込めません（${r.status}）: ${url}`);
+			} catch (e) {
+				if (i + 1 >= tries) throw e;
+			}
+			await new Promise(res => setTimeout(res, 1000 * (i + 1)));
+		}
 	}
 
 	// iPhone は同時に持てる動画の数が限られるので、使い終わった動画は必ず手放す
@@ -202,9 +226,15 @@ export class HoloPixelPlayer {
 				done = true;
 				clearTimeout(timer);
 				if (ok) resolve(v);
-				else { this._release(v); reject(new Error('動画を再生できませんでした（静止画で表示しています）')); }
+				else {
+					this._release(v);
+					const e = new Error('動画を再生できませんでした（静止画で表示しています）');
+					e.timeout = timedOut;
+					reject(e);
+				}
 			};
-			const timer = setTimeout(() => finish(false), timeoutMs);
+			let timedOut = false;
+			const timer = setTimeout(() => { timedOut = true; finish(false); }, timeoutMs);
 			v.addEventListener('loadeddata', () => finish(true), { once: true });
 			v.addEventListener('error', () => finish(false), { once: true });
 			v.src = url;
