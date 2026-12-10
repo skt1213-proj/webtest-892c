@@ -1,0 +1,102 @@
+{
+  "format": "HoloPixel",
+  "version": "0.1",
+  "frames": {
+    "count": 90,
+    "fps": 30.0,
+    "start": 0,
+    "timecode": null,
+    "loop": true
+  },
+  "refCamera": {
+    "position": [
+      0.0,
+      0.0,
+      -3.0
+    ],
+    "fovY": 28.123,
+    "width": 1920,
+    "height": 1080
+  },
+  "window": {
+    "center": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "size": [
+      2.1373,
+      1.2022
+    ]
+  },
+  "layers": {
+    "count": 4,
+    "order": "near_to_far",
+    "atlas": {
+      "cols": 2,
+      "rows": 2,
+      "tileWidth": 1920,
+      "tileHeight": 1080
+    },
+    "bins": [
+      [
+        0.5,
+        17.031249865176505
+      ],
+      [
+        17.031249865176505,
+        18.687500152285793
+      ],
+      [
+        18.687500152285793,
+        20.718749635791035
+      ],
+      [
+        20.718749635791035,
+        1000.0
+      ]
+    ]
+  },
+  "depth": {
+    "unit": "meter",
+    "space": "refCameraZ",
+    "near": 0.5,
+    "far": 1000.0
+  },
+  "color": {
+    "space": "sRGB",
+    "alpha": "straight"
+  },
+  "files": {
+    "color": "color/{frame:06d}.png",
+    "depth": "depth/{frame:06d}.exr"
+  },
+  "source": {
+    "path": "clip_4s.mp4",
+    "depthModel": "apple/DepthPro-hf"
+  },
+  "mobile": {
+    "atlas": {
+      "width": 1280,
+      "height": 720,
+      "tileWidth": 640,
+      "tileHeight": 360
+    },
+    "video": "mobile/hpx.mp4",
+    "still": "mobile/still.webp",
+    "layout": [
+      "color",
+      "depth",
+      "alpha"
+    ],
+    "depth": {
+      "bits": 8,
+      "encoding": "inverseDepthPerLayerBin"
+    },
+    "loop": {
+      "mode": "pingpong",
+      "frames": 178
+    },
+    "stillFrame": 0
+  }
+}

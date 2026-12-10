@@ -1,0 +1,132 @@
+{
+  "format": "HoloPixel",
+  "version": "0.1",
+  "frames": {
+    "count": 90,
+    "fps": 29.994846246349425,
+    "start": 0,
+    "timecode": null,
+    "loop": true
+  },
+  "refCamera": {
+    "position": [
+      0.0,
+      0.0,
+      -1.5
+    ],
+    "fovY": 36.566,
+    "width": 1080,
+    "height": 608
+  },
+  "window": {
+    "center": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "size": [
+      1.1737,
+      0.6608
+    ],
+    "scale": 0.6667
+  },
+  "layers": {
+    "count": 4,
+    "order": "near_to_far",
+    "atlas": {
+      "cols": 2,
+      "rows": 2,
+      "tileWidth": 1080,
+      "tileHeight": 608
+    },
+    "bins": [
+      [
+        0.5,
+        5.431140185049953
+      ],
+      [
+        5.431140185049953,
+        7.00768498445199
+      ],
+      [
+        7.00768498445199,
+        7.9663609934912385
+      ],
+      [
+        7.9663609934912385,
+        1000.0
+      ]
+    ]
+  },
+  "depth": {
+    "unit": "meter",
+    "space": "refCameraZ",
+    "near": 0.5,
+    "far": 1000.0
+  },
+  "color": {
+    "space": "sRGB",
+    "alpha": "straight"
+  },
+  "files": {
+    "color": "color/{frame:06d}.png",
+    "depth": "depth/{frame:06d}.exr",
+    "confidence": "confidence/{frame:06d}.png"
+  },
+  "confidence": {
+    "own": 255,
+    "otherView": 160,
+    "inpainted": 0
+  },
+  "source": {
+    "path": "ca_studio.MOV",
+    "depthModel": "apple/DepthPro-hf",
+    "frameOffset": 648,
+    "frameStep": 1,
+    "metersPerSfmUnit": 0.34674,
+    "fusion": {
+      "method": "sfm_multiview",
+      "sfm": "COLMAP (pycolmap)",
+      "radiusSec": 3.0,
+      "sourceFrames": 90,
+      "excluded": [],
+      "depthDir": null,
+      "depthFit": "local",
+      "edgeThreshold": 0.08,
+      "splat": 2,
+      "candidates": 12,
+      "minViews": 1,
+      "minBlob": 64,
+      "fixedCam": null,
+      "bins": "quantile",
+      "matte": {
+        "thr": 0.15,
+        "radius": 24
+      }
+    }
+  },
+  "mobile": {
+    "atlas": {
+      "width": 1280,
+      "height": 720,
+      "tileWidth": 640,
+      "tileHeight": 360
+    },
+    "video": "mobile/hpx.mp4",
+    "still": "mobile/still.webp",
+    "layout": [
+      "color",
+      "depth",
+      "alpha"
+    ],
+    "depth": {
+      "bits": 8,
+      "encoding": "inverseDepthPerLayerBin"
+    },
+    "loop": {
+      "mode": "pingpong",
+      "frames": 178
+    },
+    "stillFrame": 0
+  }
+}
